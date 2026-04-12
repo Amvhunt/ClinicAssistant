@@ -1,8 +1,8 @@
 """Tests for the LangGraph booking agent – run with `pytest` or `uv run pytest`.
 
-NOTE: These tests require a valid ANTHROPIC_API_KEY in .env because the agent
-calls Claude for routing and extraction.  Mark them with `@pytest.mark.llm` so
-you can skip them in CI with `pytest -m "not llm"`.
+NOTE: The tests marked with `@pytest.mark.llm` require a valid ANTHROPIC_API_KEY
+because the agent calls Claude for routing and extraction. Skip them in CI with
+`pytest -m "not llm"`.
 """
 
 import pytest
@@ -25,6 +25,10 @@ class TestAgentState:
         assert state["stage"] == "greeting"
         assert state["language"] == "en"
         assert state["messages"] == []
+        assert state["user_intent"] is None
+        assert state["symptoms"] is None
+        assert state["triage_result"] is None
+        assert state["triage_id"] is None
         assert state["selected_speciality"] is None
         assert state["selected_doctor"] is None
         assert state["selected_date"] is None
@@ -35,6 +39,8 @@ class TestAgentState:
         assert state["booking_id"] is None
         assert state["calendar_ics"] is None
         assert state["google_cal_link"] is None
+        assert state["escalation_id"] is None
+        assert state["fail_count"] == 0
         assert state["available_options"] == []
 
     def test_initial_state_is_fresh(self):
@@ -50,7 +56,7 @@ class TestAgentState:
 
 @pytest.mark.llm
 class TestAgentFlow:
-    """End-to-end flow tests.  These hit the Anthropic API.
+    """End-to-end flow tests. These hit the Anthropic API.
 
     Run: uv run pytest -m llm
     Skip: uv run pytest -m "not llm"
@@ -68,9 +74,28 @@ class TestAgentFlow:
         state = process_message(state, "Hi", thread_id="pytest_greet_opts")
         assert len(state.get("available_options", [])) > 0
 
-    def test_book_intent_advances_stage(self):
+    def test_book_intent_detected(self):
+        """Clicking 'Book Appointment' should set user_intent to 'book'."""
         state = create_initial_state()
         state = process_message(state, "Hi", thread_id="pytest_book")
-        state = process_message(state, "I want to book an appointment", thread_id="pytest_book")
-        # Should have advanced past greeting
-        assert state["stage"] in ("select_speciality", "select_language")
+        state = process_message(state, "Book Appointment", thread_id="pytest_book")
+        # After picking the booking option, intent is captured and the graph
+        # either paused at triage or is still resolving the greeting turn.
+        assert state.get("user_intent") == "book"
+        assert state["stage"] in ("greeting", "triage")
+
+    def test_enquiry_intent_detected(self):
+        """Clicking 'Enquiry' should set user_intent to 'enquiry'."""
+        state = create_initial_state()
+        state = process_message(state, "Hi", thread_id="pytest_enquiry")
+        state = process_message(state, "Enquiry", thread_id="pytest_enquiry")
+        assert state.get("user_intent") == "enquiry"
+        assert state["stage"] in ("greeting", "enquiry_menu")
+
+    def test_reschedule_intent_detected(self):
+        """Clicking 'Reschedule / Cancel' should set user_intent to 'reschedule'."""
+        state = create_initial_state()
+        state = process_message(state, "Hi", thread_id="pytest_resched")
+        state = process_message(state, "Reschedule / Cancel", thread_id="pytest_resched")
+        assert state.get("user_intent") == "reschedule"
+        assert state["stage"] in ("greeting", "reschedule_lookup")

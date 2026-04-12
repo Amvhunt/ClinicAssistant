@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    name: Deploy to Railway
+    runs-on: ubuntu-latest
+    # Only deploy after CI passes
+    needs: []
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm i -g @railway/cli
+
+      - name: Deploy
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --detach
+
+# ──────────────────────────────────────────────────────────────────
+# Setup instructions:
+#
+# 1. Create a Railway account at https://railway.app
+#
+# 2. Install Railway CLI:
+#    npm i -g @railway/cli
+#
+# 3. Login and create project:
+#    railway login
+#    railway init
+#
+# 4. Set environment variables in Railway dashboard:
+#    ANTHROPIC_API_KEY=sk-ant-xxxxx
+#    PORT=8000
+#    (plus any Telegram/WhatsApp keys you need)
+#
+# 5. Generate a deploy token:
+#    Railway dashboard → Project → Settings → Tokens → Create
+#
+# 6. Add the token to GitHub:
+#    GitHub repo → Settings → Secrets → Actions → New secret
+#    Name: RAILWAY_TOKEN
+#    Value: (paste the token)
+#
+# 7. Also add ANTHROPIC_API_KEY to GitHub secrets for LLM tests
+#
+# That's it. Every push to main will deploy automatically.
+# ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,84 @@
+[project]
+name = "clinic-assistant"
+version = "2.0.0"
+description = "AI-powered clinic booking chatbot with LangGraph, Anthropic Claude, FastAPI, and React"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+
+dependencies = [
+    # API & Server
+    "fastapi>=0.115.0,<0.116.0",
+    "uvicorn[standard]>=0.30.0,<0.31.0",
+    "httpx>=0.27.0",
+
+    # AI / Agent Frameworks
+    "anthropic>=0.40.0,<1.0.0",
+    "langgraph>=0.2.0,<0.3.0",
+    "langchain-core>=0.3.0,<0.4.0",
+
+    # Data & Validation (from original)
+    "pandas>=2.2.0,<3.0.0",
+    "pydantic>=2.6.0,<3.0.0",
+    "python-dateutil>=2.8.0,<3.0.0",
+
+    # PDF reports
+    "reportlab>=4.0",
+
+    # Visualization & Config
+    "pygraphviz==1.14",
+    "python-dotenv>=1.0.0,<2.0.0",
+]
+
+[project.optional-dependencies]
+# Notification providers
+notifications = [
+    "sendgrid>=6.11.0",
+    "twilio>=9.0.0",
+]
+# Telegram bot
+telegram = [
+    "python-telegram-bot>=21.0",
+]
+# All messaging bots
+bots = [
+    "python-telegram-bot>=21.0",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",           # for TestClient
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+clinic-assistant = "main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "data",
+    "services",
+    "agents",
+    "api",
+    "bots",
+    "i18n",
+    "notifications",
+    "main.py"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "llm: tests that require a live Anthropic API key (deselect with -m 'not llm')",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

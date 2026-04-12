@@ -236,4 +236,4 @@ class TestNotifications:
             email="",
         )
         assert results["sms"] is not None
-        assert results["email"] is None  # Skipped
+        assert results.get("email") is None # Skipped

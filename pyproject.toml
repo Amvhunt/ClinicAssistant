@@ -26,7 +26,6 @@ dependencies = [
     "reportlab>=4.0",
 
     # Visualization & Config
-    # "pygraphviz==1.14",
     "python-dotenv>=1.0.0,<2.0.0",
 ]
 

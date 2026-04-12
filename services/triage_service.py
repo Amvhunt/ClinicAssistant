@@ -7,13 +7,14 @@ Uses Claude to:
 4. Run a brief pre-consultation questionnaire
 """
 
+import json
 import os
 import uuid
-import json
+
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
-from data.db import create_triage_session, get_medical_history
+from data.db import create_triage_session
 from services.doctor_service import get_specialities_list
 
 load_dotenv()
@@ -72,17 +73,18 @@ def assess_symptoms(symptoms: str, patient_age: str = "", medical_history: list 
     history_text = ""
     if medical_history:
         history_text = "\n".join(
-            f"- {h[2]}: {h[3]}" for h in medical_history  # entry_type, description
+            f"- {h[2]}: {h[3]}"
+            for h in medical_history  # entry_type, description
         )
 
     prompt = f"""You are a medical triage assistant. Assess the following patient information and provide a structured triage.
 
 PATIENT SYMPTOMS: {symptoms}
-PATIENT AGE: {patient_age or 'Unknown'}
+PATIENT AGE: {patient_age or "Unknown"}
 MEDICAL HISTORY:
-{history_text or 'None provided'}
+{history_text or "None provided"}
 
-AVAILABLE SPECIALITIES AT THIS CLINIC: {', '.join(available)}
+AVAILABLE SPECIALITIES AT THIS CLINIC: {", ".join(available)}
 
 Respond with ONLY valid JSON (no markdown, no backticks):
 {{
@@ -140,8 +142,9 @@ def _keyword_match(symptoms: str, available: list[str]) -> str:
     return "General Physician"
 
 
-def save_triage(session_id: str, symptoms: str, triage_result: dict,
-                questionnaire_answers: str = "", customer_id: str | None = None) -> str:
+def save_triage(
+    session_id: str, symptoms: str, triage_result: dict, questionnaire_answers: str = "", customer_id: str | None = None
+) -> str:
     """Persist triage session to DB and return triage_id."""
     triage_id = f"TRG-{uuid.uuid4().hex[:6].upper()}"
     create_triage_session(

@@ -2,22 +2,31 @@
 
 import uuid
 from datetime import datetime
+
 from data.db import (
-    create_customer,
-    create_booking,
-    get_customer_by_phone,
-    get_bookings_by_doctor_and_date,
-    get_booking_by_id,
     cancel_booking as db_cancel_booking,
+)
+from data.db import (
+    create_booking,
+    create_customer,
+    get_booking_by_id,
     get_bookings_by_customer,
+    get_bookings_by_doctor_and_date,
+    get_customer_by_phone,
     update_customer,
 )
 from services.doctor_service import parse_time_slot
 
 
-def get_or_create_customer(name: str, phone: str, email: str = "",
-                           language: str = "en", date_of_birth: str = "",
-                           insurance_provider: str = "", insurance_id: str = "") -> str:
+def get_or_create_customer(
+    name: str,
+    phone: str,
+    email: str = "",
+    language: str = "en",
+    date_of_birth: str = "",
+    insurance_provider: str = "",
+    insurance_id: str = "",
+) -> str:
     """Get existing customer or create new one. Returns customer_id."""
     customer = get_customer_by_phone(phone)
     if customer:
@@ -35,13 +44,11 @@ def get_or_create_customer(name: str, phone: str, email: str = "",
         return customer[0]
 
     customer_id = f"CUST-{uuid.uuid4().hex[:6].upper()}"
-    create_customer(customer_id, name, phone, email, language,
-                    date_of_birth, insurance_provider, insurance_id)
+    create_customer(customer_id, name, phone, email, language, date_of_birth, insurance_provider, insurance_id)
     return customer_id
 
 
-def get_available_slots(doctor_id: str, office_timing: str,
-                        date_str: str | None = None) -> list[str]:
+def get_available_slots(doctor_id: str, office_timing: str, date_str: str | None = None) -> list[str]:
     from services.doctor_service import generate_time_slots
 
     if not date_str:
@@ -69,8 +76,7 @@ def confirm_booking(
 ) -> str:
     """Confirm a booking. Returns booking_id."""
     customer_id = get_or_create_customer(
-        customer_name, customer_phone, customer_email, language,
-        date_of_birth, insurance_provider, insurance_id
+        customer_name, customer_phone, customer_email, language, date_of_birth, insurance_provider, insurance_id
     )
     booking_id = f"BKG-{uuid.uuid4().hex[:6].upper()}"
 
@@ -78,8 +84,9 @@ def confirm_booking(
         appointment_date = datetime.now().strftime("%Y-%m-%d")
     appointment_time = parse_time_slot(time_slot)
 
-    create_booking(booking_id, doctor_id, customer_id, appointment_date,
-                   appointment_time, triage_id=triage_id, notes=notes)
+    create_booking(
+        booking_id, doctor_id, customer_id, appointment_date, appointment_time, triage_id=triage_id, notes=notes
+    )
     return booking_id
 
 

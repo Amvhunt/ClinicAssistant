@@ -9,8 +9,8 @@ Triggers escalation when:
 """
 
 import uuid
-from data.db import create_escalation, get_open_escalations, resolve_escalation
 
+from data.db import create_escalation, get_open_escalations, resolve_escalation
 
 ESCALATION_TRIGGERS = [
     "talk to a human",

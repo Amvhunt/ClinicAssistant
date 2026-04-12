@@ -6,8 +6,9 @@ you can skip them in CI with `pytest -m "not llm"`.
 """
 
 import pytest
+
+from agents.booking_agent import create_initial_state, process_message
 from data.db import init_db
-from agents.booking_agent import create_initial_state, process_message, BookingState
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -16,6 +17,7 @@ def setup_db():
 
 
 # ── Unit tests (no LLM needed) ──────────────────────────────────────
+
 
 class TestAgentState:
     def test_initial_state_shape(self):
@@ -44,6 +46,7 @@ class TestAgentState:
 
 
 # ── Integration tests (require LLM) ─────────────────────────────────
+
 
 @pytest.mark.llm
 class TestAgentFlow:

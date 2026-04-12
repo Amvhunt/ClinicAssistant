@@ -1,28 +1,29 @@
 """Tests for the service layer – run with `pytest` or `uv run pytest`."""
 
 import pytest
+
 from data.db import init_db
-from services.doctor_service import (
-    get_specialities_list,
-    get_doctor_info,
-    get_all_doctors_for_speciality,
-    get_doctor_info_by_id,
-    generate_time_slots,
-    parse_time_slot,
-)
+from i18n.translations import get_supported_languages, t
+from notifications.service import notify_booking_confirmed
 from services.booking_service import (
+    cancel_existing_booking,
     confirm_booking,
     get_available_slots,
     get_booking_details,
-    cancel_existing_booking,
     get_or_create_customer,
 )
 from services.calendar_service import generate_ics, google_calendar_link
-from i18n.translations import t, get_supported_languages
-from notifications.service import notify_booking_confirmed
-
+from services.doctor_service import (
+    generate_time_slots,
+    get_all_doctors_for_speciality,
+    get_doctor_info,
+    get_doctor_info_by_id,
+    get_specialities_list,
+    parse_time_slot,
+)
 
 # ── Fixtures ─────────────────────────────────────────────────────────
+
 
 @pytest.fixture(autouse=True, scope="session")
 def setup_db():
@@ -31,6 +32,7 @@ def setup_db():
 
 
 # ── Doctor service ───────────────────────────────────────────────────
+
 
 class TestDoctorService:
     def test_specialities_not_empty(self):
@@ -82,6 +84,7 @@ class TestDoctorService:
 
 
 # ── Booking service ──────────────────────────────────────────────────
+
 
 class TestBookingService:
     def test_confirm_booking(self):
@@ -153,6 +156,7 @@ class TestBookingService:
 
 # ── Calendar service ─────────────────────────────────────────────────
 
+
 class TestCalendarService:
     def test_ics_generation(self):
         ics = generate_ics("BKG-TEST", "Dr. Test", "General", "2026-04-10", "10:00", "Patient")
@@ -168,6 +172,7 @@ class TestCalendarService:
 
 
 # ── i18n ─────────────────────────────────────────────────────────────
+
 
 class TestTranslations:
     def test_supported_languages(self):
@@ -201,6 +206,7 @@ class TestTranslations:
 
 
 # ── Notifications ────────────────────────────────────────────────────
+
 
 class TestNotifications:
     def test_notify_booking_confirmed(self):

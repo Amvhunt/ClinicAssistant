@@ -4,20 +4,20 @@ import uuid
 from datetime import datetime, timedelta
 
 from data.db import (
-    reschedule_booking,
-    cancel_booking,
-    get_booking_by_id,
     add_to_waitlist,
-    get_waitlist_for_doctor_date,
-    update_waitlist_status,
-    get_bookings_by_doctor_and_date,
-    create_reminder,
+    cancel_booking,
     create_follow_up,
+    create_reminder,
+    get_booking_by_id,
+    get_bookings_by_doctor_and_date,
+    get_waitlist_for_doctor_date,
+    reschedule_booking,
+    update_waitlist_status,
 )
-from services.doctor_service import generate_time_slots, parse_time_slot, get_doctor_info_by_id
-
+from services.doctor_service import generate_time_slots, parse_time_slot
 
 # ── Rescheduling ─────────────────────────────────────────────────────
+
 
 def reschedule_appointment(old_booking_id: str, new_date: str, new_time_slot: str) -> dict:
     """Reschedule an existing booking to a new date/time.
@@ -80,8 +80,8 @@ def _notify_waitlist_for_cancelled_slot(doctor_id: str, date: str, time: str) ->
 
 # ── Waitlist ─────────────────────────────────────────────────────────
 
-def join_waitlist(customer_id: str, doctor_id: str, preferred_date: str,
-                  preferred_time: str = "") -> str:
+
+def join_waitlist(customer_id: str, doctor_id: str, preferred_date: str, preferred_time: str = "") -> str:
     """Add a patient to the waitlist. Returns waitlist_id."""
     wid = f"WL-{uuid.uuid4().hex[:6].upper()}"
     add_to_waitlist(wid, customer_id, doctor_id, preferred_date, preferred_time)
@@ -90,8 +90,10 @@ def join_waitlist(customer_id: str, doctor_id: str, preferred_date: str,
 
 # ── Slot optimisation ────────────────────────────────────────────────
 
-def find_next_available(doctor_id: str, office_timing: str,
-                        start_date: str | None = None, days_ahead: int = 7) -> list[dict]:
+
+def find_next_available(
+    doctor_id: str, office_timing: str, start_date: str | None = None, days_ahead: int = 7
+) -> list[dict]:
     """Find the next available slots across multiple days.
 
     Returns list of {date, slots: [available time slots]}.
@@ -114,16 +116,17 @@ def find_next_available(doctor_id: str, office_timing: str,
     return results
 
 
-def suggest_alternative_slots(doctor_id: str, office_timing: str,
-                              preferred_date: str) -> list[dict]:
+def suggest_alternative_slots(doctor_id: str, office_timing: str, preferred_date: str) -> list[dict]:
     """When preferred date is full, suggest alternatives nearby."""
     return find_next_available(doctor_id, office_timing, preferred_date, days_ahead=5)
 
 
 # ── Reminders ────────────────────────────────────────────────────────
 
-def schedule_appointment_reminders(booking_id: str, appointment_date: str,
-                                   appointment_time: str, channels: list[str] | None = None) -> list[str]:
+
+def schedule_appointment_reminders(
+    booking_id: str, appointment_date: str, appointment_time: str, channels: list[str] | None = None
+) -> list[str]:
     """Schedule reminders: 24h before, 2h before, and 30min before."""
     if channels is None:
         channels = ["sms", "whatsapp"]
@@ -148,8 +151,10 @@ def schedule_appointment_reminders(booking_id: str, appointment_date: str,
 
 # ── Follow-ups ───────────────────────────────────────────────────────
 
-def schedule_follow_up(booking_id: str, follow_up_type: str = "satisfaction_check",
-                       days_after: int = 1, notes: str = "") -> str:
+
+def schedule_follow_up(
+    booking_id: str, follow_up_type: str = "satisfaction_check", days_after: int = 1, notes: str = ""
+) -> str:
     """Schedule a post-visit follow-up.
 
     follow_up_type: 'satisfaction_check' | 'medication_adherence' | 'lab_results' | 'rebooking'

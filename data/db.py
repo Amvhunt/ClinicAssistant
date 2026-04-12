@@ -14,8 +14,8 @@ escalations      Cases handed off to a human receptionist
 notifications    Outbound notification log
 """
 
-import sqlite3
 import os
+import sqlite3
 from datetime import datetime
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "clinic.db")
@@ -220,111 +220,191 @@ def init_db():
 
 # ── Doctors ──────────────────────────────────────────────────────────
 
+
 def get_all_doctors():
-    conn = get_connection(); c = conn.cursor()
-    c.execute("SELECT * FROM doctors"); rows = c.fetchall(); conn.close(); return rows
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM doctors")
+    rows = c.fetchall()
+    conn.close()
+    return rows
+
 
 def get_doctor_by_speciality(speciality):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM doctors WHERE LOWER(speciality)=LOWER(?)", (speciality,))
-    r = c.fetchone(); conn.close(); return r
+    r = c.fetchone()
+    conn.close()
+    return r
+
 
 def get_doctors_by_speciality(speciality):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM doctors WHERE LOWER(speciality)=LOWER(?)", (speciality,))
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
+
 
 def get_doctor_by_id(doctor_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM doctors WHERE doctor_id=?", (doctor_id,))
-    r = c.fetchone(); conn.close(); return r
+    r = c.fetchone()
+    conn.close()
+    return r
 
 
 # ── Customers ────────────────────────────────────────────────────────
 
-def create_customer(customer_id, name, phone, email="", language="en",
-                    date_of_birth="", insurance_provider="", insurance_id=""):
-    conn = get_connection(); c = conn.cursor()
+
+def create_customer(
+    customer_id, name, phone, email="", language="en", date_of_birth="", insurance_provider="", insurance_id=""
+):
+    conn = get_connection()
+    c = conn.cursor()
     c.execute(
         "INSERT INTO customers (customer_id,name,phone,email,language,date_of_birth,insurance_provider,insurance_id) VALUES (?,?,?,?,?,?,?,?)",
-        (customer_id, name, phone, email, language, date_of_birth, insurance_provider, insurance_id))
-    conn.commit(); conn.close()
+        (customer_id, name, phone, email, language, date_of_birth, insurance_provider, insurance_id),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_customer_by_phone(phone):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM customers WHERE phone=?", (phone,))
-    r = c.fetchone(); conn.close(); return r
+    r = c.fetchone()
+    conn.close()
+    return r
+
 
 def update_customer(customer_id, **fields):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     for k, v in fields.items():
         c.execute(f"UPDATE customers SET {k}=? WHERE customer_id=?", (v, customer_id))
-    conn.commit(); conn.close()
+    conn.commit()
+    conn.close()
 
 
 # ── Medical history ──────────────────────────────────────────────────
 
+
 def add_medical_history(customer_id, entry_type, description):
     """entry_type: 'condition' | 'allergy' | 'medication' | 'surgery'"""
-    conn = get_connection(); c = conn.cursor()
-    c.execute("INSERT INTO medical_history (customer_id,entry_type,description) VALUES (?,?,?)",
-              (customer_id, entry_type, description))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO medical_history (customer_id,entry_type,description) VALUES (?,?,?)",
+        (customer_id, entry_type, description),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_medical_history(customer_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM medical_history WHERE customer_id=? ORDER BY recorded_at DESC", (customer_id,))
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
 
 
 # ── Triage ───────────────────────────────────────────────────────────
 
-def create_triage_session(triage_id, session_id, symptoms, severity="routine",
-                          suggested_speciality="", risk_flags="",
-                          questionnaire_answers="", customer_id=None):
-    conn = get_connection(); c = conn.cursor()
+
+def create_triage_session(
+    triage_id,
+    session_id,
+    symptoms,
+    severity="routine",
+    suggested_speciality="",
+    risk_flags="",
+    questionnaire_answers="",
+    customer_id=None,
+):
+    conn = get_connection()
+    c = conn.cursor()
     c.execute(
         "INSERT INTO triage_sessions VALUES (?,?,?,?,?,?,?,?,?)",
-        (triage_id, customer_id, session_id, symptoms, severity,
-         suggested_speciality, risk_flags, questionnaire_answers,
-         datetime.now().isoformat()))
-    conn.commit(); conn.close()
+        (
+            triage_id,
+            customer_id,
+            session_id,
+            symptoms,
+            severity,
+            suggested_speciality,
+            risk_flags,
+            questionnaire_answers,
+            datetime.now().isoformat(),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_triage_session(triage_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM triage_sessions WHERE triage_id=?", (triage_id,))
-    r = c.fetchone(); conn.close(); return r
+    r = c.fetchone()
+    conn.close()
+    return r
 
 
 # ── Bookings ─────────────────────────────────────────────────────────
 
-def create_booking(booking_id, doctor_id, customer_id, appointment_date,
-                   appointment_time, status="Confirmed", triage_id=None, notes=""):
-    conn = get_connection(); c = conn.cursor()
+
+def create_booking(
+    booking_id, doctor_id, customer_id, appointment_date, appointment_time, status="Confirmed", triage_id=None, notes=""
+):
+    conn = get_connection()
+    c = conn.cursor()
     c.execute(
         "INSERT INTO bookings (booking_id,doctor_id,customer_id,appointment_date,appointment_time,status,triage_id,notes) VALUES (?,?,?,?,?,?,?,?)",
-        (booking_id, doctor_id, customer_id, appointment_date, appointment_time, status, triage_id, notes))
-    conn.commit(); conn.close()
+        (booking_id, doctor_id, customer_id, appointment_date, appointment_time, status, triage_id, notes),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_bookings_by_doctor_and_date(doctor_id, date_str):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("SELECT appointment_time FROM bookings WHERE doctor_id=? AND appointment_date=? AND status='Confirmed'",
-              (doctor_id, date_str))
-    rows = c.fetchall(); conn.close(); return [r[0] for r in rows]
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "SELECT appointment_time FROM bookings WHERE doctor_id=? AND appointment_date=? AND status='Confirmed'",
+        (doctor_id, date_str),
+    )
+    rows = c.fetchall()
+    conn.close()
+    return [r[0] for r in rows]
+
 
 def get_booking_by_id(booking_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM bookings WHERE booking_id=?", (booking_id,))
-    r = c.fetchone(); conn.close(); return r
+    r = c.fetchone()
+    conn.close()
+    return r
+
 
 def cancel_booking(booking_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("UPDATE bookings SET status='Cancelled' WHERE booking_id=?", (booking_id,))
-    conn.commit(); conn.close()
+    conn.commit()
+    conn.close()
 
-def reschedule_booking(old_booking_id, new_booking_id, doctor_id, customer_id,
-                       new_date, new_time, triage_id=None):
-    conn = get_connection(); c = conn.cursor()
+
+def reschedule_booking(old_booking_id, new_booking_id, doctor_id, customer_id, new_date, new_time, triage_id=None):
+    conn = get_connection()
+    c = conn.cursor()
     # Get old reschedule count
     c.execute("SELECT reschedule_count FROM bookings WHERE booking_id=?", (old_booking_id,))
     row = c.fetchone()
@@ -334,107 +414,180 @@ def reschedule_booking(old_booking_id, new_booking_id, doctor_id, customer_id,
     # Create new
     c.execute(
         "INSERT INTO bookings (booking_id,doctor_id,customer_id,appointment_date,appointment_time,status,triage_id,rescheduled_from,reschedule_count) VALUES (?,?,?,?,?,?,?,?,?)",
-        (new_booking_id, doctor_id, customer_id, new_date, new_time, "Confirmed", triage_id, old_booking_id, count))
-    conn.commit(); conn.close()
+        (new_booking_id, doctor_id, customer_id, new_date, new_time, "Confirmed", triage_id, old_booking_id, count),
+    )
+    conn.commit()
+    conn.close()
     return count
 
+
 def get_bookings_by_customer(customer_id):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM bookings WHERE customer_id=? ORDER BY appointment_date DESC", (customer_id,))
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
 
 
 # ── Waitlist ─────────────────────────────────────────────────────────
 
+
 def add_to_waitlist(waitlist_id, customer_id, doctor_id, preferred_date, preferred_time=""):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("INSERT INTO waitlist VALUES (?,?,?,?,?,?,?,?)",
-              (waitlist_id, customer_id, doctor_id, preferred_date, preferred_time, "waiting",
-               datetime.now().isoformat(), None))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO waitlist VALUES (?,?,?,?,?,?,?,?)",
+        (
+            waitlist_id,
+            customer_id,
+            doctor_id,
+            preferred_date,
+            preferred_time,
+            "waiting",
+            datetime.now().isoformat(),
+            None,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_waitlist_for_doctor_date(doctor_id, date_str):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("SELECT * FROM waitlist WHERE doctor_id=? AND preferred_date=? AND status='waiting' ORDER BY created_at",
-              (doctor_id, date_str))
-    rows = c.fetchall(); conn.close(); return rows
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "SELECT * FROM waitlist WHERE doctor_id=? AND preferred_date=? AND status='waiting' ORDER BY created_at",
+        (doctor_id, date_str),
+    )
+    rows = c.fetchall()
+    conn.close()
+    return rows
+
 
 def update_waitlist_status(waitlist_id, status):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("UPDATE waitlist SET status=?, notified_at=? WHERE waitlist_id=?",
-              (status, datetime.now().isoformat(), waitlist_id))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE waitlist SET status=?, notified_at=? WHERE waitlist_id=?",
+        (status, datetime.now().isoformat(), waitlist_id),
+    )
+    conn.commit()
+    conn.close()
 
 
 # ── Reminders ────────────────────────────────────────────────────────
 
+
 def create_reminder(reminder_id, booking_id, remind_at, channel):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("INSERT INTO reminders VALUES (?,?,?,?,?,?)",
-              (reminder_id, booking_id, remind_at, channel, "scheduled", None))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO reminders VALUES (?,?,?,?,?,?)", (reminder_id, booking_id, remind_at, channel, "scheduled", None)
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_pending_reminders(before_time):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM reminders WHERE status='scheduled' AND remind_at<=?", (before_time,))
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
+
 
 def mark_reminder_sent(reminder_id):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("UPDATE reminders SET status='sent', sent_at=? WHERE reminder_id=?",
-              (datetime.now().isoformat(), reminder_id))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE reminders SET status='sent', sent_at=? WHERE reminder_id=?", (datetime.now().isoformat(), reminder_id)
+    )
+    conn.commit()
+    conn.close()
 
 
 # ── Follow-ups ───────────────────────────────────────────────────────
 
+
 def create_follow_up(follow_up_id, booking_id, follow_up_type, scheduled_date, notes=""):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("INSERT INTO follow_ups VALUES (?,?,?,?,?,?)",
-              (follow_up_id, booking_id, follow_up_type, scheduled_date, "pending", notes))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO follow_ups VALUES (?,?,?,?,?,?)",
+        (follow_up_id, booking_id, follow_up_type, scheduled_date, "pending", notes),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_pending_follow_ups(before_date):
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM follow_ups WHERE status='pending' AND scheduled_date<=?", (before_date,))
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
 
 
 # ── Escalations ──────────────────────────────────────────────────────
 
-def create_escalation(escalation_id, session_id, reason, patient_name="",
-                      patient_phone="", conversation_summary=""):
-    conn = get_connection(); c = conn.cursor()
+
+def create_escalation(escalation_id, session_id, reason, patient_name="", patient_phone="", conversation_summary=""):
+    conn = get_connection()
+    c = conn.cursor()
     c.execute(
         "INSERT INTO escalations (escalation_id,session_id,reason,patient_name,patient_phone,conversation_summary) VALUES (?,?,?,?,?,?)",
-        (escalation_id, session_id, reason, patient_name, patient_phone, conversation_summary))
-    conn.commit(); conn.close()
+        (escalation_id, session_id, reason, patient_name, patient_phone, conversation_summary),
+    )
+    conn.commit()
+    conn.close()
+
 
 def get_open_escalations():
-    conn = get_connection(); c = conn.cursor()
+    conn = get_connection()
+    c = conn.cursor()
     c.execute("SELECT * FROM escalations WHERE status='open' ORDER BY created_at")
-    rows = c.fetchall(); conn.close(); return rows
+    rows = c.fetchall()
+    conn.close()
+    return rows
+
 
 def resolve_escalation(escalation_id, assigned_to=""):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("UPDATE escalations SET status='resolved', assigned_to=?, resolved_at=? WHERE escalation_id=?",
-              (assigned_to, datetime.now().isoformat(), escalation_id))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE escalations SET status='resolved', assigned_to=?, resolved_at=? WHERE escalation_id=?",
+        (assigned_to, datetime.now().isoformat(), escalation_id),
+    )
+    conn.commit()
+    conn.close()
 
 
 # ── Notifications ────────────────────────────────────────────────────
 
+
 def create_notification(notification_id, booking_id, channel, message):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("INSERT INTO notifications VALUES (?,?,?,?,?,?)",
-              (notification_id, booking_id, channel, "pending", None, message))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO notifications VALUES (?,?,?,?,?,?)",
+        (notification_id, booking_id, channel, "pending", None, message),
+    )
+    conn.commit()
+    conn.close()
+
 
 def update_notification_status(notification_id, status):
-    conn = get_connection(); c = conn.cursor()
-    c.execute("UPDATE notifications SET status=?, sent_at=? WHERE notification_id=?",
-              (status, datetime.now().isoformat(), notification_id))
-    conn.commit(); conn.close()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE notifications SET status=?, sent_at=? WHERE notification_id=?",
+        (status, datetime.now().isoformat(), notification_id),
+    )
+    conn.commit()
+    conn.close()
 
 
 if __name__ == "__main__":

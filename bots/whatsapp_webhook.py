@@ -56,15 +56,13 @@ mount it, or add to api/main.py:
     app.include_router(whatsapp_router)
 """
 
-import os
-import hmac
-import hashlib
 import logging
+import os
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -93,6 +91,7 @@ http_client = httpx.AsyncClient(base_url=API_BASE, timeout=30.0)
 
 
 # ── Shared helper ────────────────────────────────────────────────────
+
 
 async def process_incoming(phone: str, message: str) -> str:
     """Send the user's message to CarePlus API, return assistant response."""
@@ -130,12 +129,13 @@ async def process_incoming(phone: str, message: str) -> str:
 #  OPTION A: TWILIO WHATSAPP
 # ══════════════════════════════════════════════════════════════════════
 
+
 @whatsapp_router.post("/twilio")
 async def twilio_webhook(request: Request):
     """Receive incoming WhatsApp messages from Twilio."""
     form = await request.form()
 
-    from_number = form.get("From", "")       # e.g. "whatsapp:+2348012345678"
+    from_number = form.get("From", "")  # e.g. "whatsapp:+2348012345678"
     body = form.get("Body", "").strip()
     phone = from_number.replace("whatsapp:", "")
 
@@ -169,6 +169,7 @@ async def twilio_webhook(request: Request):
 # ══════════════════════════════════════════════════════════════════════
 #  OPTION B: META CLOUD API
 # ══════════════════════════════════════════════════════════════════════
+
 
 @whatsapp_router.get("/meta")
 async def meta_verify(request: Request):

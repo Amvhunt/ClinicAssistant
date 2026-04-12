@@ -7,37 +7,36 @@ Three main paths from greeting:
 """
 
 import os
-import json
-from typing import TypedDict, List, Optional
 from datetime import datetime, timedelta
+from typing import TypedDict
 
-from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.types import interrupt, Command
 from anthropic import Anthropic
 from dotenv import load_dotenv
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, StateGraph
+from langgraph.types import Command, interrupt
 
-from services.doctor_service import (
-    get_specialities_list,
-    get_all_doctors_for_speciality,
-    generate_time_slots,
-)
+from i18n.translations import t
+from notifications.service import notify_booking_confirmed
 from services.booking_service import (
+    cancel_existing_booking,
     confirm_booking,
     get_available_slots,
     get_booking_details,
-    cancel_existing_booking,
 )
 from services.calendar_service import generate_ics, google_calendar_link
-from services.triage_service import assess_symptoms, save_triage
-from services.escalation_service import should_escalate, create_human_escalation
+from services.doctor_service import (
+    generate_time_slots,
+    get_all_doctors_for_speciality,
+    get_specialities_list,
+)
+from services.escalation_service import create_human_escalation
 from services.scheduling_service import (
     reschedule_appointment,
     schedule_appointment_reminders,
     schedule_follow_up,
 )
-from notifications.service import notify_booking_confirmed
-from i18n.translations import t, SUPPORTED_LANGUAGES
+from services.triage_service import assess_symptoms, save_triage
 
 load_dotenv()
 
@@ -47,32 +46,33 @@ MODEL = "claude-sonnet-4-20250514"
 
 # ── State ────────────────────────────────────────────────────────────
 
+
 class BookingState(TypedDict):
-    messages: List[dict]
+    messages: list[dict]
     stage: str
     language: str
     # User intent from greeting
-    user_intent: Optional[str]
+    user_intent: str | None
     # Triage
-    symptoms: Optional[str]
-    triage_result: Optional[dict]
-    triage_id: Optional[str]
+    symptoms: str | None
+    triage_result: dict | None
+    triage_id: str | None
     # Booking
-    selected_speciality: Optional[str]
-    selected_doctor: Optional[dict]
-    selected_date: Optional[str]
-    selected_slot: Optional[str]
-    customer_name: Optional[str]
-    customer_phone: Optional[str]
-    customer_email: Optional[str]
-    booking_id: Optional[str]
-    available_options: List[str]
+    selected_speciality: str | None
+    selected_doctor: dict | None
+    selected_date: str | None
+    selected_slot: str | None
+    customer_name: str | None
+    customer_phone: str | None
+    customer_email: str | None
+    booking_id: str | None
+    available_options: list[str]
     # Calendar / notifications
-    calendar_ics: Optional[str]
-    google_cal_link: Optional[str]
-    notification_results: Optional[dict]
+    calendar_ics: str | None
+    google_cal_link: str | None
+    notification_results: dict | None
     # Escalation
-    escalation_id: Optional[str]
+    escalation_id: str | None
     fail_count: int
 
 
@@ -103,6 +103,7 @@ def create_initial_state() -> dict:
 
 
 # ── LLM helper ──────────────────────────────────────────────────────
+
 
 def call_llm(system_prompt: str, user_prompt: str, *, max_tokens: int = 150) -> str:
     try:
@@ -193,6 +194,7 @@ def confirm_router(state: BookingState) -> str:
 
 # ── 1. GREETING ──────────────────────────────────────────────────────
 
+
 def greeting_node(state: BookingState) -> BookingState:
     state["stage"] = "greeting"
     lang = state.get("language", "en")
@@ -218,13 +220,11 @@ def greeting_node(state: BookingState) -> BookingState:
 
 # ── 2. BOOKING PATH: Triage ──────────────────────────────────────────
 
+
 def triage_node(state: BookingState) -> BookingState:
     state["stage"] = "triage"
 
-    msg = (
-        "Let's find the right doctor for you. Could you describe "
-        "your symptoms or reason for visiting?"
-    )
+    msg = "Let's find the right doctor for you. Could you describe your symptoms or reason for visiting?"
     if not state["messages"] or state["messages"][-1].get("content") != msg:
         state["messages"].append({"role": "assistant", "content": msg})
 
@@ -252,7 +252,8 @@ def triage_node(state: BookingState) -> BookingState:
 
     state["triage_result"] = triage_result
     state["triage_id"] = save_triage(
-        session_id="", symptoms=full_context,
+        session_id="",
+        symptoms=full_context,
         triage_result=triage_result,
         questionnaire_answers="\n".join(all_answers[1:]),
     )
@@ -260,13 +261,18 @@ def triage_node(state: BookingState) -> BookingState:
     # Emergency → escalate
     if triage_result.get("severity") == "emergency":
         risk_text = ", ".join(triage_result.get("risk_flags", []))
-        state["messages"].append({"role": "assistant", "content": (
-            f"⚠️ **This may require urgent attention.**\n\n"
-            f"{triage_result.get('reasoning', '')}\n"
-            f"Risk factors: {risk_text or 'None'}\n\n"
-            "Connecting you with reception staff. If this is a medical emergency, "
-            "please call emergency services immediately."
-        )})
+        state["messages"].append(
+            {
+                "role": "assistant",
+                "content": (
+                    f"⚠️ **This may require urgent attention.**\n\n"
+                    f"{triage_result.get('reasoning', '')}\n"
+                    f"Risk factors: {risk_text or 'None'}\n\n"
+                    "Connecting you with reception staff. If this is a medical emergency, "
+                    "please call emergency services immediately."
+                ),
+            }
+        )
         state["stage"] = "escalated"
         return state
 
@@ -275,18 +281,24 @@ def triage_node(state: BookingState) -> BookingState:
     severity = triage_result.get("severity", "routine")
     reasoning = triage_result.get("reasoning", "")
 
-    state["messages"].append({"role": "assistant", "content": (
-        f"Based on your symptoms:\n\n"
-        f"**Assessment:** {severity.capitalize()}\n"
-        f"**Recommended specialist:** {suggested}\n"
-        f"{f'**Note:** {reasoning}' if reasoning else ''}\n\n"
-        f"You can proceed with our recommendation or choose a different specialist."
-    )})
+    state["messages"].append(
+        {
+            "role": "assistant",
+            "content": (
+                f"Based on your symptoms:\n\n"
+                f"**Assessment:** {severity.capitalize()}\n"
+                f"**Recommended specialist:** {suggested}\n"
+                f"{f'**Note:** {reasoning}' if reasoning else ''}\n\n"
+                f"You can proceed with our recommendation or choose a different specialist."
+            ),
+        }
+    )
 
     return state
 
 
 # ── 2b. Speciality selection ─────────────────────────────────────────
+
 
 def select_speciality_node(state: BookingState) -> BookingState:
     state["stage"] = "select_speciality"
@@ -328,12 +340,15 @@ def select_speciality_node(state: BookingState) -> BookingState:
     if selected:
         state["selected_speciality"] = selected
     else:
-        state["messages"].append({"role": "assistant", "content": f"Sorry, I didn't recognize that. Please choose from the list."})
+        state["messages"].append(
+            {"role": "assistant", "content": "Sorry, I didn't recognize that. Please choose from the list."}
+        )
 
     return state
 
 
 # ── 2c. Doctor selection ─────────────────────────────────────────────
+
 
 def select_doctor_node(state: BookingState) -> BookingState:
     speciality = state["selected_speciality"]
@@ -348,7 +363,9 @@ def select_doctor_node(state: BookingState) -> BookingState:
     if len(doctors) == 1:
         doc = doctors[0]
         state["selected_doctor"] = doc
-        state["messages"].append({"role": "assistant", "content": f"Your {speciality} doctor is **{doc['doctor_name']}**."})
+        state["messages"].append(
+            {"role": "assistant", "content": f"Your {speciality} doctor is **{doc['doctor_name']}**."}
+        )
     else:
         names = [d["doctor_name"] for d in doctors]
         msg = f"We have {len(doctors)} {speciality} doctors available:"
@@ -363,6 +380,7 @@ def select_doctor_node(state: BookingState) -> BookingState:
 
 
 # ── 2d. Date selection ───────────────────────────────────────────────
+
 
 def select_date_node(state: BookingState) -> BookingState:
     state["stage"] = "select_date"
@@ -389,18 +407,22 @@ def select_date_node(state: BookingState) -> BookingState:
     else:
         # Try LLM extraction
         extracted = call_llm(
-            "Extract date.", f'Input: "{raw}"\nToday={today}, Tomorrow={tomorrow}, DayAfter={day_after}\nReturn YYYY-MM-DD or UNKNOWN.',
+            "Extract date.",
+            f'Input: "{raw}"\nToday={today}, Tomorrow={tomorrow}, DayAfter={day_after}\nReturn YYYY-MM-DD or UNKNOWN.',
             max_tokens=15,
         )
         if extracted != "UNKNOWN" and "-" in extracted:
             state["selected_date"] = extracted
         else:
-            state["messages"].append({"role": "assistant", "content": "I couldn't understand that date. Please try again."})
+            state["messages"].append(
+                {"role": "assistant", "content": "I couldn't understand that date. Please try again."}
+            )
 
     return state
 
 
 # ── 2e. Slot selection ───────────────────────────────────────────────
+
 
 def select_slot_node(state: BookingState) -> BookingState:
     state["stage"] = "select_slot"
@@ -418,7 +440,11 @@ def select_slot_node(state: BookingState) -> BookingState:
 
     selected = next((s for s in available if s.lower() in raw.lower() or raw.lower() in s.lower()), None)
     if not selected:
-        extracted = call_llm("Extract time slot.", f'Input: "{raw}"\nAvailable: {", ".join(available)}\nReturn exact slot or UNKNOWN.', max_tokens=15)
+        extracted = call_llm(
+            "Extract time slot.",
+            f'Input: "{raw}"\nAvailable: {", ".join(available)}\nReturn exact slot or UNKNOWN.',
+            max_tokens=15,
+        )
         selected = next((s for s in available if s.lower() in extracted.lower()), None)
 
     if selected:
@@ -430,6 +456,7 @@ def select_slot_node(state: BookingState) -> BookingState:
 
 
 # ── 2f. Confirmation ─────────────────────────────────────────────────
+
 
 def confirm_node(state: BookingState) -> BookingState:
     state["stage"] = "confirm"
@@ -452,6 +479,7 @@ def confirm_node(state: BookingState) -> BookingState:
 
 
 # ── 2g. Collect details ──────────────────────────────────────────────
+
 
 def collect_details_node(state: BookingState) -> BookingState:
     msg_name = "Please enter your full name:"
@@ -478,6 +506,7 @@ def collect_details_node(state: BookingState) -> BookingState:
 
 # ── 2h. Completed ────────────────────────────────────────────────────
 
+
 def completed_node(state: BookingState) -> BookingState:
     state["stage"] = "completed"
     doctor = state["selected_doctor"]
@@ -489,17 +518,23 @@ def completed_node(state: BookingState) -> BookingState:
 
     booking_id = confirm_booking(
         doctor_id=doctor["doctor_id"],
-        customer_name=name, customer_phone=phone,
-        time_slot=slot, appointment_date=date,
-        customer_email=email, language=state.get("language", "en"),
+        customer_name=name,
+        customer_phone=phone,
+        time_slot=slot,
+        appointment_date=date,
+        customer_email=email,
+        language=state.get("language", "en"),
         triage_id=state.get("triage_id"),
     )
     state["booking_id"] = booking_id
 
     from services.doctor_service import parse_time_slot
+
     time_24 = parse_time_slot(slot)
     state["calendar_ics"] = generate_ics(booking_id, doctor["doctor_name"], doctor["speciality"], date, time_24, name)
-    state["google_cal_link"] = google_calendar_link(doctor["doctor_name"], doctor["speciality"], date, time_24, booking_id)
+    state["google_cal_link"] = google_calendar_link(
+        doctor["doctor_name"], doctor["speciality"], date, time_24, booking_id
+    )
 
     state["notification_results"] = notify_booking_confirmed(
         booking_id, doctor["doctor_name"], doctor["speciality"], date, slot, name, phone, email
@@ -511,19 +546,25 @@ def completed_node(state: BookingState) -> BookingState:
     except Exception as e:
         print(f"[REMINDER ERROR] {e}")
 
-    state["messages"].append({"role": "assistant", "content": (
-        f"✅ **Appointment Confirmed!**\n\n"
-        f"**Booking ID:** {booking_id}\n"
-        f"**Doctor:** {doctor['doctor_name']}\n"
-        f"**Date:** {date}\n"
-        f"**Time:** {slot}\n\n"
-        f"Thank you for choosing CarePlus Clinic!"
-    )})
+    state["messages"].append(
+        {
+            "role": "assistant",
+            "content": (
+                f"✅ **Appointment Confirmed!**\n\n"
+                f"**Booking ID:** {booking_id}\n"
+                f"**Doctor:** {doctor['doctor_name']}\n"
+                f"**Date:** {date}\n"
+                f"**Time:** {slot}\n\n"
+                f"Thank you for choosing CarePlus Clinic!"
+            ),
+        }
+    )
     state["available_options"] = []
     return state
 
 
 # ── 3. RESCHEDULE / CANCEL PATH ─────────────────────────────────────
+
 
 def reschedule_lookup_node(state: BookingState) -> BookingState:
     state["stage"] = "reschedule_lookup"
@@ -538,15 +579,21 @@ def reschedule_lookup_node(state: BookingState) -> BookingState:
     details = get_booking_details(bid)
 
     if not details:
-        state["messages"].append({"role": "assistant", "content": (
-            f"Sorry, I couldn't find booking **{bid}**. Please check the ID and try again, "
-            "or type 'menu' to go back to the main menu."
-        )})
+        state["messages"].append(
+            {
+                "role": "assistant",
+                "content": (
+                    f"Sorry, I couldn't find booking **{bid}**. Please check the ID and try again, "
+                    "or type 'menu' to go back to the main menu."
+                ),
+            }
+        )
         # Stay in this stage to let them retry
         return state
 
     # Show current appointment
     from services.doctor_service import get_doctor_info_by_id
+
     doctor = get_doctor_info_by_id(details["doctor_id"])
     doc_name = doctor["doctor_name"] if doctor else details["doctor_id"]
     doc_spec = doctor["speciality"] if doctor else ""
@@ -577,7 +624,9 @@ def reschedule_lookup_node(state: BookingState) -> BookingState:
         if success:
             state["messages"].append({"role": "assistant", "content": f"✅ Booking **{bid}** has been cancelled."})
         else:
-            state["messages"].append({"role": "assistant", "content": f"Could not cancel **{bid}**. It may already be cancelled."})
+            state["messages"].append(
+                {"role": "assistant", "content": f"Could not cancel **{bid}**. It may already be cancelled."}
+            )
         state["stage"] = "completed"
 
     elif "date" in lower or "time" in lower or "📅" in lower:
@@ -615,15 +664,22 @@ def reschedule_lookup_node(state: BookingState) -> BookingState:
         result = reschedule_appointment(bid, new_date, new_slot)
         if result["success"]:
             state["booking_id"] = result["new_booking_id"]
-            state["messages"].append({"role": "assistant", "content": (
-                f"✅ **Appointment Rescheduled!**\n\n"
-                f"**New Booking ID:** {result['new_booking_id']}\n"
-                f"**New Date:** {new_date}\n"
-                f"**New Time:** {new_slot}\n"
-                f"**Doctor:** {doc_name}"
-            )})
+            state["messages"].append(
+                {
+                    "role": "assistant",
+                    "content": (
+                        f"✅ **Appointment Rescheduled!**\n\n"
+                        f"**New Booking ID:** {result['new_booking_id']}\n"
+                        f"**New Date:** {new_date}\n"
+                        f"**New Time:** {new_slot}\n"
+                        f"**Doctor:** {doc_name}"
+                    ),
+                }
+            )
         else:
-            state["messages"].append({"role": "assistant", "content": f"Could not reschedule: {result.get('error', 'Unknown error')}"})
+            state["messages"].append(
+                {"role": "assistant", "content": f"Could not reschedule: {result.get('error', 'Unknown error')}"}
+            )
 
         state["stage"] = "completed"
 
@@ -666,10 +722,7 @@ def enquiry_menu_node(state: BookingState) -> BookingState:
     state["stage"] = "enquiry_menu"
 
     categories = list(ENQUIRY_CATEGORIES.keys())
-    msg = (
-        "What type of enquiry do you have? Choose a category, "
-        "or just type your question directly."
-    )
+    msg = "What type of enquiry do you have? Choose a category, or just type your question directly."
     state["messages"].append({"role": "assistant", "content": msg, "options": categories})
 
     choice = interrupt({"content": msg, "available_options": categories})
@@ -729,10 +782,14 @@ def enquiry_menu_node(state: BookingState) -> BookingState:
 
 # ── TERMINAL NODES ───────────────────────────────────────────────────
 
+
 def cancelled_node(state: BookingState) -> BookingState:
-    state["messages"].append({"role": "assistant", "content": (
-        "Session ended. Thank you for visiting CarePlus Clinic! Send 'hi' to start again."
-    )})
+    state["messages"].append(
+        {
+            "role": "assistant",
+            "content": ("Session ended. Thank you for visiting CarePlus Clinic! Send 'hi' to start again."),
+        }
+    )
     state["available_options"] = []
     state["stage"] = "cancelled"
     return state
@@ -741,17 +798,23 @@ def cancelled_node(state: BookingState) -> BookingState:
 def escalated_node(state: BookingState) -> BookingState:
     summary = "\n".join(f"{m['role']}: {m['content']}" for m in state.get("messages", [])[-6:])
     eid = create_human_escalation(
-        session_id="", reason="Emergency triage or patient request",
+        session_id="",
+        reason="Emergency triage or patient request",
         patient_name=state.get("customer_name", ""),
         patient_phone=state.get("customer_phone", ""),
         conversation_summary=summary,
     )
     state["escalation_id"] = eid
-    state["messages"].append({"role": "assistant", "content": (
-        f"I've alerted our reception team. A staff member will assist you shortly.\n\n"
-        f"**Reference:** {eid}\n\n"
-        "If this is a medical emergency, please call emergency services immediately."
-    )})
+    state["messages"].append(
+        {
+            "role": "assistant",
+            "content": (
+                f"I've alerted our reception team. A staff member will assist you shortly.\n\n"
+                f"**Reference:** {eid}\n\n"
+                "If this is a medical emergency, please call emergency services immediately."
+            ),
+        }
+    )
     state["available_options"] = []
     state["stage"] = "escalated"
     return state
@@ -760,6 +823,7 @@ def escalated_node(state: BookingState) -> BookingState:
 # ══════════════════════════════════════════════════════════════════════
 #  GRAPH CONSTRUCTION
 # ══════════════════════════════════════════════════════════════════════
+
 
 def build_booking_graph():
     wf = StateGraph(BookingState)
@@ -782,52 +846,84 @@ def build_booking_graph():
     wf.set_entry_point("greeting")
 
     # Greeting → 3 paths (deterministic)
-    wf.add_conditional_edges("greeting", greeting_router, {
-        "triage": "triage",
-        "reschedule_lookup": "reschedule_lookup",
-        "enquiry_menu": "enquiry_menu",
-    })
+    wf.add_conditional_edges(
+        "greeting",
+        greeting_router,
+        {
+            "triage": "triage",
+            "reschedule_lookup": "reschedule_lookup",
+            "enquiry_menu": "enquiry_menu",
+        },
+    )
 
     # Booking flow
-    wf.add_conditional_edges("triage", booking_router, {
-        "select_speciality": "select_speciality",
-        "triage": "triage",
-        "escalated": "escalated",
-    })
-    wf.add_conditional_edges("select_speciality", booking_router, {
-        "select_doctor": "select_doctor",
-        "select_speciality": "select_speciality",
-    })
+    wf.add_conditional_edges(
+        "triage",
+        booking_router,
+        {
+            "select_speciality": "select_speciality",
+            "triage": "triage",
+            "escalated": "escalated",
+        },
+    )
+    wf.add_conditional_edges(
+        "select_speciality",
+        booking_router,
+        {
+            "select_doctor": "select_doctor",
+            "select_speciality": "select_speciality",
+        },
+    )
     wf.add_edge("select_doctor", "select_date")
-    wf.add_conditional_edges("select_date", booking_router, {
-        "select_slot": "select_slot",
-        "select_date": "select_date",
-    })
-    wf.add_conditional_edges("select_slot", booking_router, {
-        "confirm": "confirm",
-        "select_slot": "select_slot",
-    })
-    wf.add_conditional_edges("confirm", confirm_router, {
-        "collect_details": "collect_details",
-        "cancelled": "cancelled",
-        "select_slot": "select_slot",
-        "confirm": "confirm",
-    })
+    wf.add_conditional_edges(
+        "select_date",
+        booking_router,
+        {
+            "select_slot": "select_slot",
+            "select_date": "select_date",
+        },
+    )
+    wf.add_conditional_edges(
+        "select_slot",
+        booking_router,
+        {
+            "confirm": "confirm",
+            "select_slot": "select_slot",
+        },
+    )
+    wf.add_conditional_edges(
+        "confirm",
+        confirm_router,
+        {
+            "collect_details": "collect_details",
+            "cancelled": "cancelled",
+            "select_slot": "select_slot",
+            "confirm": "confirm",
+        },
+    )
     wf.add_edge("collect_details", "completed")
 
     # Reschedule can end or loop to speciality
-    wf.add_conditional_edges("reschedule_lookup", lambda s: s.get("stage", "completed"), {
-        "completed": "completed",
-        "select_speciality": "select_speciality",
-        "reschedule_lookup": "reschedule_lookup",
-    })
+    wf.add_conditional_edges(
+        "reschedule_lookup",
+        lambda s: s.get("stage", "completed"),
+        {
+            "completed": "completed",
+            "select_speciality": "select_speciality",
+            "reschedule_lookup": "reschedule_lookup",
+        },
+    )
 
     # Enquiry can loop, go to booking, or end
-    wf.add_conditional_edges("enquiry_menu", lambda s: s.get("stage", "completed"), {
-        "completed": "completed",
-        "triage": "triage",
-        "enquiry_menu": "enquiry_menu",
-    })
+    wf.add_conditional_edges(
+        "enquiry_menu",
+        lambda s: s.get("stage", "completed"),
+        {
+            "completed": "completed",
+            "triage": "triage",
+            "enquiry_menu": "enquiry_menu",
+        },
+    )
 
     # Terminal nodes
     wf.add_edge("completed", END)
@@ -843,6 +939,7 @@ booking_graph = build_booking_graph()
 # ══════════════════════════════════════════════════════════════════════
 #  PROCESS MESSAGE (used by FastAPI and all channels)
 # ══════════════════════════════════════════════════════════════════════
+
 
 def process_message(state: BookingState, user_message: str, thread_id: str = "default") -> BookingState:
     config = {"configurable": {"thread_id": thread_id}}

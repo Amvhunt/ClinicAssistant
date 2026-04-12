@@ -24,21 +24,21 @@ Setup
    uv run python bots/telegram_bot.py
 """
 
+import logging
 import os
 import sys
-import logging
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     ApplicationBuilder,
-    CommandHandler,
-    MessageHandler,
     CallbackQueryHandler,
-    filters,
+    CommandHandler,
     ContextTypes,
+    MessageHandler,
+    filters,
 )
 
 # ── Setup ────────────────────────────────────────────────────────────
@@ -67,6 +67,7 @@ http_client = httpx.AsyncClient(base_url=API_BASE, timeout=30.0)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
+
 
 def session_id_for(chat_id: int) -> str:
     """Each Telegram chat gets a stable session ID."""
@@ -121,7 +122,7 @@ def build_keyboard(options: list[str]) -> InlineKeyboardMarkup | None:
 
 def format_message(text: str) -> str:
     """Convert the API's markdown-style formatting to Telegram's MarkdownV2.
-    
+
     Keeps it simple – just handles **bold** and leaves the rest as-is.
     """
     # Telegram MarkdownV2 uses *bold* (single asterisk)
@@ -131,6 +132,7 @@ def format_message(text: str) -> str:
 
 
 # ── Handlers ─────────────────────────────────────────────────────────
+
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /start – begin a new booking session."""
@@ -161,10 +163,7 @@ async def cmd_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Couldn't fetch languages. Try again later.")
         return
 
-    buttons = [
-        [InlineKeyboardButton(text=f"{name}", callback_data=f"lang:{code}")]
-        for code, name in languages.items()
-    ]
+    buttons = [[InlineKeyboardButton(text=f"{name}", callback_data=f"lang:{code}")] for code, name in languages.items()]
     await update.message.reply_text(
         "🌐 Choose your preferred language:",
         reply_markup=InlineKeyboardMarkup(buttons),
@@ -182,9 +181,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # If booking completed, add calendar link
     if data.get("google_cal_link"):
         keyboard_rows = keyboard.inline_keyboard if keyboard else []
-        keyboard_rows.append([
-            InlineKeyboardButton("📅 Add to Calendar", url=data["google_cal_link"])
-        ])
+        keyboard_rows.append([InlineKeyboardButton("📅 Add to Calendar", url=data["google_cal_link"])])
         keyboard = InlineKeyboardMarkup(keyboard_rows)
 
     await update.message.reply_text(reply, reply_markup=keyboard)
@@ -219,15 +216,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data.get("google_cal_link"):
         keyboard_rows = keyboard.inline_keyboard if keyboard else []
-        keyboard_rows.append([
-            InlineKeyboardButton("📅 Add to Calendar", url=data["google_cal_link"])
-        ])
+        keyboard_rows.append([InlineKeyboardButton("📅 Add to Calendar", url=data["google_cal_link"])])
         keyboard = InlineKeyboardMarkup(keyboard_rows)
 
     await query.edit_message_text(reply, reply_markup=keyboard)
 
 
 # ── Main ─────────────────────────────────────────────────────────────
+
 
 def main():
     print("🤖 Starting CarePlus Telegram Bot...")

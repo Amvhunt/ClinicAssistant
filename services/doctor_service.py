@@ -1,6 +1,6 @@
 """Service layer for doctor-related operations."""
 
-from data.db import get_all_doctors, get_doctor_by_speciality, get_doctors_by_speciality, get_doctor_by_id
+from data.db import get_all_doctors, get_doctor_by_id, get_doctor_by_speciality, get_doctors_by_speciality
 
 
 def get_specialities_list() -> list[str]:

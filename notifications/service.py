@@ -5,6 +5,7 @@ For now, each function logs the message and records it in the DB.
 """
 
 import uuid
+
 from data.db import create_notification, update_notification_status
 
 
@@ -62,8 +63,6 @@ def notify_booking_confirmed(
     results = {}
     results["sms"] = send_sms_notification(booking_id, phone, body)
     if email:
-        results["email"] = send_email_notification(
-            booking_id, email, "CarePlus – Appointment Confirmed", body
-        )
+        results["email"] = send_email_notification(booking_id, email, "CarePlus – Appointment Confirmed", body)
     results["whatsapp"] = send_whatsapp_notification(booking_id, phone, body)
     return results

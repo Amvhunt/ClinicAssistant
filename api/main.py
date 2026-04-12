@@ -29,12 +29,12 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from data.db import init_db
 from agents.booking_agent import create_initial_state, process_message
-from services.doctor_service import get_specialities_list, get_all_doctors_for_speciality
-from services.booking_service import get_booking_details
-from i18n.translations import get_supported_languages
 from bots.whatsapp_webhook import whatsapp_router
+from data.db import init_db
+from i18n.translations import get_supported_languages
+from services.booking_service import get_booking_details
+from services.doctor_service import get_all_doctors_for_speciality, get_specialities_list
 
 # ── In-memory session store (swap for Redis in production) ──────────
 sessions: dict[str, dict] = {}
@@ -64,6 +64,7 @@ app.add_middleware(
 
 # ── Pydantic models ─────────────────────────────────────────────────
 
+
 class ChatRequest(BaseModel):
     session_id: str
     message: str
@@ -90,6 +91,7 @@ class LanguageRequest(BaseModel):
 
 
 # ── Routes ───────────────────────────────────────────────────────────
+
 
 @app.get("/api/health")
 async def health():
@@ -171,11 +173,9 @@ async def list_specialities():
 @app.get("/api/doctors")
 async def list_all_doctors():
     from data.db import get_all_doctors
+
     rows = get_all_doctors()
-    return [
-        {"doctor_id": r[0], "doctor_name": r[1], "speciality": r[2], "office_timing": r[3]}
-        for r in rows
-    ]
+    return [{"doctor_id": r[0], "doctor_name": r[1], "speciality": r[2], "office_timing": r[3]} for r in rows]
 
 
 @app.get("/api/doctors/{speciality}")
@@ -206,6 +206,7 @@ async def download_ics(booking_id: str):
 
 # ── Triage endpoints ─────────────────────────────────────────────────
 
+
 class TriageRequest(BaseModel):
     session_id: str
     symptoms: str
@@ -215,12 +216,14 @@ class TriageRequest(BaseModel):
 @app.post("/api/triage")
 async def run_triage(req: TriageRequest):
     from services.triage_service import assess_symptoms, save_triage
+
     result = assess_symptoms(req.symptoms, req.patient_age)
     triage_id = save_triage(req.session_id, req.symptoms, result)
     return {"triage_id": triage_id, **result}
 
 
 # ── Rescheduling endpoints ───────────────────────────────────────────
+
 
 class RescheduleRequest(BaseModel):
     booking_id: str
@@ -231,6 +234,7 @@ class RescheduleRequest(BaseModel):
 @app.post("/api/booking/reschedule")
 async def reschedule(req: RescheduleRequest):
     from services.scheduling_service import reschedule_appointment
+
     result = reschedule_appointment(req.booking_id, req.new_date, req.new_time_slot)
     if not result["success"]:
         raise HTTPException(400, result["error"])
@@ -240,6 +244,7 @@ async def reschedule(req: RescheduleRequest):
 @app.post("/api/booking/{booking_id}/cancel")
 async def cancel_booking_endpoint(booking_id: str):
     from services.scheduling_service import cancel_and_notify_waitlist
+
     result = cancel_and_notify_waitlist(booking_id)
     if not result["success"]:
         raise HTTPException(400, result["error"])
@@ -247,6 +252,7 @@ async def cancel_booking_endpoint(booking_id: str):
 
 
 # ── Waitlist endpoints ───────────────────────────────────────────────
+
 
 class WaitlistRequest(BaseModel):
     customer_phone: str
@@ -257,8 +263,9 @@ class WaitlistRequest(BaseModel):
 
 @app.post("/api/waitlist")
 async def add_waitlist(req: WaitlistRequest):
-    from services.scheduling_service import join_waitlist
     from data.db import get_customer_by_phone
+    from services.scheduling_service import join_waitlist
+
     customer = get_customer_by_phone(req.customer_phone)
     if not customer:
         raise HTTPException(404, "Customer not found")
@@ -268,10 +275,12 @@ async def add_waitlist(req: WaitlistRequest):
 
 # ── Slot finder ──────────────────────────────────────────────────────
 
+
 @app.get("/api/doctors/{doctor_id}/slots")
 async def available_slots(doctor_id: str, date: str | None = None, days: int = 7):
-    from services.scheduling_service import find_next_available
     from services.doctor_service import get_doctor_info_by_id
+    from services.scheduling_service import find_next_available
+
     doc = get_doctor_info_by_id(doctor_id)
     if not doc:
         raise HTTPException(404, "Doctor not found")
@@ -280,9 +289,11 @@ async def available_slots(doctor_id: str, date: str | None = None, days: int = 7
 
 # ── Patient report ───────────────────────────────────────────────────
 
+
 @app.get("/api/booking/{booking_id}/report")
 async def download_report(booking_id: str):
     from services.report_service import generate_patient_report
+
     details = get_booking_details(booking_id)
     if not details:
         raise HTTPException(404, "Booking not found")
@@ -318,6 +329,7 @@ async def download_report(booking_id: str):
 
 # ── Escalation endpoints ────────────────────────────────────────────
 
+
 class EscalationRequest(BaseModel):
     session_id: str
     reason: str
@@ -329,9 +341,9 @@ class EscalationRequest(BaseModel):
 @app.post("/api/escalate")
 async def escalate(req: EscalationRequest):
     from services.escalation_service import create_human_escalation
+
     eid = create_human_escalation(
-        req.session_id, req.reason, req.patient_name,
-        req.patient_phone, req.conversation_summary
+        req.session_id, req.reason, req.patient_name, req.patient_phone, req.conversation_summary
     )
     return {"escalation_id": eid, "status": "open", "message": "A reception staff member will assist you shortly."}
 
@@ -339,12 +351,14 @@ async def escalate(req: EscalationRequest):
 @app.get("/api/escalations")
 async def list_escalations():
     from services.escalation_service import get_pending_escalations
+
     return get_pending_escalations()
 
 
 @app.post("/api/escalations/{escalation_id}/resolve")
 async def resolve_escalation_endpoint(escalation_id: str, assigned_to: str = "reception"):
     from services.escalation_service import resolve
+
     resolve(escalation_id, assigned_to)
     return {"resolved": True}
 

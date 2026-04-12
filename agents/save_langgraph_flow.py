@@ -1,7 +1,7 @@
 """Save the clinic booking LangGraph flow to PNG and Mermaid formats."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 AGENTS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = AGENTS_DIR.parent

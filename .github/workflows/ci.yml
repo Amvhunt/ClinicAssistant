@@ -28,6 +28,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      - name: Install Graphviz system library
+        run: sudo apt-get update && sudo apt-get install -y graphviz libgraphviz-dev
+
       - name: Install dependencies
         run: uv sync --extra dev
 
@@ -55,11 +58,17 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      - name: Install Graphviz system library
+        run: sudo apt-get update && sudo apt-get install -y graphviz libgraphviz-dev
+
       - name: Install dependencies
         run: uv sync --extra dev
 
       - name: Run tests (skip LLM tests)
         run: uv run pytest -m "not llm" -v --tb=short
+
+      - name: Install Graphviz system library
+        run: sudo apt-get update && sudo apt-get install -y graphviz libgraphviz-dev
 
   # ── LLM integration tests (only on main, needs API key) ─────────
   test-llm:
